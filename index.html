@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SANKET — High Performance 3D ISL</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --navy: #0A1931;
+            --teal: #1D9E75;
+            --orange: #FF8C42;
+            --light-gray: #F4F7F6;
+            --border: #E0E0E0;
+            --green: #27AE60;
+            --spotlight: rgba(29, 158, 117, 0.15);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        body { background-color: var(--light-gray); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+        /* Navbar */
+        nav {
+            background-color: var(--navy);
+            color: white;
+            padding: 12px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 100;
+        }
+        .logo-area { display: flex; align-items: center; gap: 12px; }
+        .logo-text h1 { font-size: 22px; letter-spacing: 1px; font-weight: 800; line-height: 1; }
+        .logo-text span { color: var(--teal); font-size: 12px; font-weight: 600; display: block; margin-top: 2px; }
+        
+        .status-pill { 
+            padding: 8px 18px; border-radius: 30px; font-size: 13px; font-weight: 700; background: #1e293b; color: #94a3b8; 
+            display: flex; align-items: center; gap: 10px; transition: 0.2s; 
+        }
+        .status-listening { background: #7E22CE; color: white; }
+        .status-signing { background: var(--teal); color: white; }
+
+        /* Split Screen */
+        main { display: flex; flex: 1; overflow: hidden; }
+        .panel { flex: 1; display: flex; flex-direction: column; background: white; position: relative; }
+        .left-panel { border-right: 1px solid var(--border); }
+        .panel-header { padding: 15px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; font-weight: 700; color: #334155; text-transform: uppercase; font-size: 13px; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+        /* Teacher View */
+        .teacher-content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; }
+        .mic-btn { 
+            width: 100px; height: 100px; border-radius: 50%; border: none; background: white; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1); cursor: pointer; transition: 0.2s; 
+            display: flex; align-items: center; justify-content: center; font-size: 35px; color: var(--navy); margin-bottom: 20px; 
+        }
+        .mic-btn.active { color: #EF4444; animation: mic-pulse 1.5s infinite; }
+        @keyframes mic-pulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 25px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+        
+        #transcript { font-size: 18px; color: #475569; text-align: center; line-height: 1.6; max-width: 85%; font-style: italic; }
+        .input-bar { padding: 20px; border-top: 1px solid var(--border); display: flex; gap: 12px; }
+        .input-bar input { flex: 1; padding: 12px; border: 2px solid #e2e8f0; border-radius: 10px; outline: none; }
+        .sign-btn { background: var(--navy); color: white; border: none; padding: 0 20px; border-radius: 10px; cursor: pointer; font-weight: 700; transition: 0.2s; }
+
+        /* Student View - 3D Canvas Area */
+        .student-content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 20px; background: #fafafa; position: relative; overflow: hidden; }
+        #canvas-container { width: 100%; height: 350px; position: relative; margin-top: 20px; }
+
+        .spotlight-bg {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 300px; height: 300px; background: radial-gradient(circle, var(--spotlight) 0%, transparent 70%);
+            border-radius: 50%; z-index: 0; pointer-events: none; transition: 0.2s;
+        }
+
+        .active-word-display {
+            font-size: 50px; font-weight: 800; color: var(--teal); text-transform: capitalize;
+            height: 60px; transition: 0.2s; z-index: 10;
+        }
+
+        .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 20px 0; z-index: 10; }
+        .chip { padding: 6px 14px; border-radius: 20px; background: #e2e8f0; color: #64748b; font-size: 13px; font-weight: 700; transition: 0.2s; }
+        .chip.active { background: var(--teal); color: white; }
+        .chip.done { background: var(--green); color: white; opacity: 0.5; }
+
+        .footer { margin-top: auto; width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 15px; border-top: 1px solid var(--border); }
+        .tool-btn { background: white; border: 1px solid #e2e8f0; padding: 8px 15px; border-radius: 8px; cursor: pointer; color: #475569; font-weight: 600; font-size: 11px; transition: 0.2s; }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <div class="logo-area">
+            <i class="fa-solid fa-eye"></i>
+            <div class="logo-text"><h1>SANKET</h1><span>Real-time ISL Classroom Companion</span></div>
+        </div>
+        <div id="status-pill" class="status-pill"><i class="fa-solid fa-circle"></i> <span id="status-text">Ready</span></div>
+    </nav>
+
+    <main>
+        <section class="panel left-panel">
+            <div class="panel-header"><div class="dot" style="background:var(--orange)"></div> Teacher View</div>
+            <div class="teacher-content">
+                <button id="mic-btn" class="mic-btn"><i class="fa-solid fa-microphone"></i></button>
+                <div id="transcript">"Explain your concept clearly..."</div>
+            </div>
+            <div class="input-bar">
+                <input type="text" id="manual-input" placeholder="Type a concept...">
+                <button id="manual-btn" class="sign-btn">Sign It</button>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header"><div class="dot" style="background:var(--green)"></div> Student View — 3D ISL</div>
+            <div class="student-content">
+                <div class="active-word-display" id="current-word"></div>
+                <div id="canvas-container"><div class="spotlight-bg"></div></div>
+                <div id="chips-container" class="chips"></div>
+                <div class="footer">
+                    <button id="replay-btn" class="tool-btn"><i class="fa-solid fa-rotate-right"></i> Replay</button>
+                    <span style="font-size:10px; color:#94a3b8; font-weight:800; letter-spacing: 1px;">ISLRTC STANDARD</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const GEMINI_API_KEY = 'AIzaSyA_AQiew1sXhzatRFKkwjjblcR9Uhhjoo4';
+        
+        // --- THREE.JS ENGINE ---
+        let scene, camera, renderer, handGroup;
+        let fingers = [];
+        let clock = new THREE.Clock();
+        let currentGesture = 'DEFAULT';
+        let opacityValue = 1.0;
+        let needsRender = true;
+
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(45, container.offsetWidth / container.offsetHeight, 0.1, 1000);
+            camera.position.set(0, 4, 15);
+            camera.lookAt(0, 0, 0);
+            camera.rotation.x = -0.26;
+
+            renderer = new THREE.WebGLRenderer({ 
+                antialias: true, 
+                alpha: true, 
+                powerPreference: "high-performance" 
+            });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(container.offsetWidth, container.offsetHeight);
+            container.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(5, 10, 7);
+            scene.add(dirLight);
+
+            handGroup = new THREE.Group();
+            const skinMat = new THREE.MeshPhongMaterial({ color: 0xF5C4B3, transparent: true });
+
+            // Palm - Using low segment count (Default for Box is 1)
+            const palmGeom = new THREE.BoxGeometry(4, 4.5, 1.2);
+            const palm = new THREE.Mesh(palmGeom, skinMat);
+            handGroup.add(palm);
+
+            const fingerPositions = [-1.5, -0.5, 0.5, 1.5, 2.2];
+            for (let i = 0; i < 5; i++) {
+                let fingerObj = new THREE.Group();
+                fingerObj.position.set(fingerPositions[i], 2.25, 0);
+                if(i === 4) { fingerObj.position.set(2.4, 0, 0); fingerObj.rotation.z = -Math.PI / 4; }
+
+                let segments = [];
+                let prevSegment = fingerObj;
+                for (let j = 0; j < 3; j++) {
+                    // Optimized Geometry: Reduced radial segments from 32 to 8
+                    let segGeom = new THREE.CylinderGeometry(0.35, 0.4, 1.5, 8);
+                    let seg = new THREE.Mesh(segGeom, skinMat);
+                    seg.position.y = 0.75;
+                    let pivot = new THREE.Group();
+                    if(j > 0) pivot.position.y = 1.5;
+                    pivot.add(seg);
+                    prevSegment.add(pivot);
+                    segments.push(pivot);
+                    prevSegment = pivot;
+                }
+                fingers.push(segments);
+                handGroup.add(fingerObj);
+            }
+            scene.add(handGroup);
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Render Cap: Only render when signing is active or camera is initializing
+            const isSigning = document.getElementById('status-text').innerText === 'Signing';
+            if (!isSigning && handGroup.rotation.y > 6.28) return; 
+
+            let time = clock.getElapsedTime();
+            handGroup.rotation.y += 0.005;
+
+            // Update Mesh Transparency
+            handGroup.children.forEach(child => {
+                if(child.material) child.material.opacity = opacityValue;
+                if(child.children) child.children.forEach(seg => {
+                   if(seg.material) seg.material.opacity = opacityValue;
+                });
+            });
+
+            if (currentGesture === 'WATER') {
+                handGroup.rotation.z = Math.sin(time * 3) * 0.4;
+                fingers.forEach(f => f[0].rotation.z = 0.2);
+            } 
+            else if (currentGesture === 'PLANT') {
+                let curl = (Math.sin(time * 3) + 1) / 2;
+                fingers.forEach(f => { f[0].rotation.x = curl * 1.5; f[1].rotation.x = curl * 1.2; });
+                handGroup.position.y = (1-curl) * 2;
+            }
+            else if (currentGesture === 'SUN') {
+                let open = (Math.sin(time * 4) + 1) / 2;
+                fingers.forEach((f, idx) => { f[0].rotation.x = (1-open) * 1.8; f[0].rotation.z = (open - 0.5) * (idx - 2) * 0.5; });
+                handGroup.rotation.x = open * 0.5;
+            }
+            else if (currentGesture === 'LEARN') {
+                handGroup.position.z = Math.sin(time * 5) * 1.5;
+                fingers.forEach(f => f[0].rotation.x = 0);
+            }
+            else {
+                handGroup.rotation.z = Math.sin(time * 2) * 0.5;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // --- SPEECH & AI ---
+        let recognition;
+        let signQueue = [];
+        let currentIdx = 0;
+        let apiDebounceTimer;
+
+        if ('webkitSpeechRecognition' in window) {
+            recognition = new webkitSpeechRecognition();
+            recognition.lang = 'en-IN';
+            recognition.onstart = () => { updateStatus('listening'); document.getElementById('mic-btn').classList.add('active'); };
+            recognition.onresult = (e) => { 
+                let final = '';
+                for (let i = e.resultIndex; i < e.results.length; ++i) {
+                    if (e.results[i].isFinal) final += e.results[i][0].transcript;
+                }
+                if (final) {
+                    document.getElementById('transcript').innerText = final;
+                    // Debounce API call: 500ms delay after final speech
+                    clearTimeout(apiDebounceTimer);
+                    apiDebounceTimer = setTimeout(() => processText(final), 500);
+                }
+            };
+            recognition.onend = () => { updateStatus('ready'); document.getElementById('mic-btn').classList.remove('active'); };
+        }
+
+        async function processText(text) {
+            try {
+                const prompt = `Extract 3 to 5 key concepts. Return ONLY a JSON array. Sentence: ${text}`;
+                const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                });
+                const data = await resp.json();
+                const words = JSON.parse(data.candidates[0].content.parts[0].text.match(/\[.*\]/)[0]);
+                startSigning(words);
+            } catch (e) { startSigning(text.toLowerCase().split(' ').slice(0,3)); }
+        }
+
+        function startSigning(words) {
+            signQueue = words;
+            currentIdx = 0;
+            updateStatus('signing');
+            renderChips(words);
+            playNext();
+        }
+
+        function playNext() {
+            if (currentIdx >= signQueue.length) {
+                updateStatus('ready');
+                return;
+            }
+
+            const word = signQueue[currentIdx];
+            document.getElementById('current-word').innerText = word;
+            opacityValue = 0.2;
+            
+            setTimeout(() => {
+                setGesture(word);
+                updateChips(currentIdx);
+                opacityValue = 1.0;
+                setTimeout(() => {
+                    document.getElementById(`chip-${currentIdx}`).className = 'chip done';
+                    currentIdx++;
+                    playNext();
+                }, 2800);
+            }, 200);
+        }
+
+        function setGesture(word) {
+            const w = word.toLowerCase();
+            if (['water', 'rain', 'flow', 'drink'].some(x => w.includes(x))) currentGesture = 'WATER';
+            else if (['plant', 'tree', 'grow', 'food', 'nature'].some(x => w.includes(x))) currentGesture = 'PLANT';
+            else if (['sun', 'light', 'energy', 'bright', 'day'].some(x => w.includes(x))) currentGesture = 'SUN';
+            else if (['learn', 'book', 'read', 'write', 'study', 'school'].some(x => w.includes(x))) currentGesture = 'LEARN';
+            else currentGesture = 'DEFAULT';
+        }
+
+        function renderChips(words) {
+            const container = document.getElementById('chips-container');
+            container.innerHTML = '';
+            words.forEach((w, i) => {
+                const span = document.createElement('span');
+                span.className = 'chip';
+                span.id = `chip-${i}`;
+                span.innerText = w;
+                container.appendChild(span);
+            });
+        }
+
+        function updateChips(idx) {
+            document.querySelectorAll('.chip').forEach((c, i) => {
+                if(i === idx) c.classList.add('active');
+                else c.classList.remove('active');
+            });
+        }
+
+        function updateStatus(s) {
+            const p = document.getElementById('status-pill');
+            const t = document.getElementById('status-text');
+            p.className = 'status-pill ' + (s === 'listening' ? 'status-listening' : s === 'signing' ? 'status-signing' : '');
+            t.innerText = s.charAt(0).toUpperCase() + s.slice(1);
+        }
+
+        window.onload = init3D;
+        document.getElementById('mic-btn').onclick = () => recognition.start();
+        document.getElementById('manual-btn').onclick = () => processText(document.getElementById('manual-input').value);
+        document.getElementById('replay-btn').onclick = () => { if(signQueue.length) startSigning(signQueue); };
+        window.onkeydown = (e) => { if(e.code === 'Space' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); recognition.start(); }};
+    </script>
+</body>
+</html>
